@@ -1,0 +1,9 @@
+.pytest_cache
+__pycache__
+*.pyc
+.env
+.venv
+venv
+tests
+DESIGN.md
+.mypy_cache

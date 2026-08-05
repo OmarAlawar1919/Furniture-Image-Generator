@@ -1,0 +1,56 @@
+# Caddy reverse proxy for Furniture AI (alternative to Nginx)
+#
+# Usage (standalone):
+#   caddy run --config deploy/caddy/Caddyfile
+#
+# Or add a compose service that mounts this file.
+#
+# Replace {$PUBLIC_HOST} via environment, e.g. PUBLIC_HOST=app.example.com
+# Caddy obtains HTTPS automatically when DNS points at this host.
+
+{
+    # email {$ACME_EMAIL}
+}
+
+{$PUBLIC_HOST:localhost} {
+    encode gzip
+
+    # Large uploads (images)
+    request_body {
+        max_size 25MB
+    }
+
+    handle /api/* {
+        reverse_proxy backend:8000 {
+            header_up X-Forwarded-Proto {scheme}
+            header_up X-Real-IP {remote_host}
+        }
+    }
+
+    handle /health {
+        reverse_proxy backend:8000
+    }
+
+    handle /ready {
+        reverse_proxy backend:8000
+    }
+
+    handle /docs* {
+        reverse_proxy backend:8000
+    }
+
+    handle /openapi.json {
+        reverse_proxy backend:8000
+    }
+
+    # Streamlit + WebSockets
+    handle {
+        reverse_proxy frontend:8501 {
+            header_up Host {host}
+            header_up X-Forwarded-Proto {scheme}
+            transport http {
+                read_timeout 600s
+            }
+        }
+    }
+}

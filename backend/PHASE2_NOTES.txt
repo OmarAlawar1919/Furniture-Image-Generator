@@ -1,0 +1,14 @@
+# Phase 2 notes
+#
+# Design:
+# - SQLite by default (DATABASE_URL=sqlite:///./app.db); swap to PostgreSQL via URL.
+# - JWT subject = user.public_id (UUID). Internal integer ids stay server-side.
+# - Ownership: every conversation/message/pending/asset query filters by user_id.
+# - Cross-user access returns 404 (not 403) to avoid leaking existence.
+# - PendingWorkflowState.conversation_id is UNIQUE (one active pending state per chat).
+#
+# Migrations:
+#   cd backend
+#   alembic upgrade head
+#   alembic revision --autogenerate -m "message"
+#   alembic downgrade -1

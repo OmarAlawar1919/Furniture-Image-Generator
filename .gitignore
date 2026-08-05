@@ -1,0 +1,38 @@
+# Secrets and local env
+.env
+.env.local
+.env.production
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# App data
+backend/storage/
+backend/app.db
+storage/
+*.db
+
+# Model caches (never commit)
+.cache/
+huggingface/
+models/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Docker / backups
+backups/
+*.sql.gz
+*.tar.gz
+!deploy/scripts/*.sh

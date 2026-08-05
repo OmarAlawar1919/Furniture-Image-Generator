@@ -1,0 +1,11 @@
+# Phase 3 — FastAPI + AI integration
+#
+# Architecture:
+#   Client -> Auth JWT -> Conversation ownership check -> Storage (uploads)
+#          -> InferenceGateway (Semaphore + to_thread) -> FurnitureWorkflow
+#          -> Messages / PendingWorkflowState / GeneratedAsset -> JSON /assets
+#
+# Image isolation: uploaded image, else latest GeneratedAsset for (user_id, conversation_id).
+# Never use a process-global last_generated_image.
+#
+# GPU: --workers 1; INFERENCE_CONCURRENCY=1 (default) prevents concurrent GPU runs.

@@ -1,0 +1,13 @@
+# Phase 1 discovery notes from generatorrrrr.ipynb
+#
+# MODELS
+# 1. Stable Diffusion v1.5 — runwayml/stable-diffusion-v1-5 — text-to-image furniture generation
+# 2. ModernBERT zero-shot — MoritzLaurer/ModernBERT-base-zeroshot-v2.0 — prompt routing + furniture guard
+# 3. Qwen2.5-3B-Instruct GGUF — Qwen/Qwen2.5-3B-Instruct-GGUF / qwen2.5-3b-instruct-q4_k_m.gguf — YES/NO + ask messages
+# 4. Qwen-Image-Edit-2509 GGUF — QuantStack/.../Qwen-Image-Edit-2509-Q5_K_M.gguf + Qwen/Qwen-Image-Edit-2509 — edit/rearrange
+#
+# UNSAFE / NOTEBOOK-ONLY (removed from services)
+# - last_generated_image global
+# - print() UX, input() prompts, Matplotlib imshow
+# - declined_keywords substring match ("no" in "another")
+# - eager load of all models in sequential cells (VRAM)

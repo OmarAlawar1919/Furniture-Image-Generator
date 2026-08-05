@@ -1,0 +1,7 @@
+storage/
+__pycache__/
+*.pyc
+.env
+app.db
+.pytest_cache/
+*.egg-info/

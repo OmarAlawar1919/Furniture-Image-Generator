@@ -1,0 +1,182 @@
+# Furniture AI — local / first-production Docker Compose
+#
+# Services: PostgreSQL, migration job, FastAPI backend, Streamlit frontend
+# Optional: nginx reverse proxy via --profile proxy
+#
+# Quick start:
+#   cp .env.example .env
+#   # set JWT_SECRET_KEY=$(openssl rand -hex 32) and POSTGRES_PASSWORD
+#   docker compose up -d --build
+#
+# GPU hosts: also use
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+
+name: furniture-ai
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-app_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-app_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Bind only on the Docker network by default (no host publish).
+    # Uncomment for local DB tools: ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-app_user} -d ${POSTGRES_DB:-app_db}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - app_net
+
+  # One-shot migration runner — avoids concurrent alembic races on serve.
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: furniture-ai-backend:${IMAGE_TAG:-local}
+    restart: "no"
+    command: ["migrate"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (openssl rand -hex 32)}
+      ALLOW_INSECURE_JWT_DEFAULT: ${ALLOW_INSECURE_JWT_DEFAULT:-false}
+      LOAD_AI_MODELS: "false"
+      WARM_LOAD_MODELS: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app_net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      args:
+        TORCH_INDEX_URL: ${TORCH_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+    image: furniture-ai-backend:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      ALLOW_INSECURE_JWT_DEFAULT: ${ALLOW_INSECURE_JWT_DEFAULT:-false}
+      STORAGE_ROOT: ${STORAGE_ROOT:-/app/storage}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      LOAD_AI_MODELS: ${LOAD_AI_MODELS:-true}
+      WARM_LOAD_MODELS: ${WARM_LOAD_MODELS:-true}
+      INFERENCE_CONCURRENCY: ${INFERENCE_CONCURRENCY:-1}
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      FORCE_CPU: ${FORCE_CPU:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8501}
+      MAX_UPLOAD_BYTES: ${MAX_UPLOAD_BYTES:-10485760}
+      HF_HOME: ${HF_HOME:-/models/huggingface}
+      TRANSFORMERS_CACHE: ${HF_HOME:-/models/huggingface}
+      HUGGINGFACE_HUB_CACHE: ${HF_HOME:-/models/huggingface}
+      HF_TOKEN: ${HUGGINGFACE_TOKEN:-}
+      HUGGING_FACE_HUB_TOKEN: ${HUGGINGFACE_TOKEN:-}
+      SD_MODEL_ID: ${SD_MODEL_ID:-runwayml/stable-diffusion-v1-5}
+      CLASSIFIER_MODEL_ID: ${CLASSIFIER_MODEL_ID:-MoritzLaurer/ModernBERT-base-zeroshot-v2.0}
+      QWEN_MODEL_REPO: ${QWEN_MODEL_REPO:-Qwen/Qwen2.5-3B-Instruct-GGUF}
+      QWEN_GGUF_FILE: ${QWEN_GGUF_FILE:-qwen2.5-3b-instruct-q4_k_m.gguf}
+      EDIT_GGUF_REPO: ${EDIT_GGUF_REPO:-QuantStack/Qwen-Image-Edit-2509-GGUF}
+      EDIT_GGUF_FILE: ${EDIT_GGUF_FILE:-Qwen-Image-Edit-2509-Q5_K_M.gguf}
+      EDIT_BASE_PIPELINE_ID: ${EDIT_BASE_PIPELINE_ID:-Qwen/Qwen-Image-Edit-2509}
+    ports:
+      - "${BACKEND_HOST_PORT:-8000}:8000"
+    volumes:
+      - user_storage:/app/storage
+      - hf_cache:/models/huggingface
+      - torch_cache:/models/torch
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    networks:
+      - app_net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: furniture-ai-frontend:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      # Server-side Streamlit → FastAPI over the Compose network
+      BACKEND_URL: ${BACKEND_URL:-http://backend:8000}
+      REQUEST_TIMEOUT_SECONDS: ${REQUEST_TIMEOUT_SECONDS:-300}
+      CONNECT_TIMEOUT_SECONDS: ${CONNECT_TIMEOUT_SECONDS:-10}
+    ports:
+      - "${FRONTEND_HOST_PORT:-8501}:8501"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 40s
+    networks:
+      - app_net
+
+  proxy:
+    profiles: ["proxy"]
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "${PROXY_HTTP_PORT:-80}:80"
+      # TLS: mount certs and uncomment 443 in deploy/nginx/conf.d/app.conf
+      # - "${PROXY_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      # - ./deploy/certs:/etc/nginx/certs:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    networks:
+      - app_net
+
+volumes:
+  postgres_data:
+    name: furniture_ai_postgres_data
+  user_storage:
+    name: furniture_ai_user_storage
+  hf_cache:
+    name: furniture_ai_hf_cache
+  torch_cache:
+    name: furniture_ai_torch_cache
+
+networks:
+  app_net:
+    name: furniture_ai_net
+    driver: bridge

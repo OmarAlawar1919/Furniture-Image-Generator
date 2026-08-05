@@ -1,0 +1,13 @@
+.pytest_cache
+__pycache__
+*.pyc
+.env
+.venv
+venv
+storage
+*.db
+.pytest_cache
+PHASE*.txt
+SECURITY_REPORT.md
+tests
+.mypy_cache

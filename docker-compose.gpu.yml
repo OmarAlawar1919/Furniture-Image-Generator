@@ -1,0 +1,37 @@
+# GPU overlay for NVIDIA hosts.
+#
+# Prerequisites:
+#   - NVIDIA driver on the host
+#   - NVIDIA Container Toolkit
+#   - Verify: docker run --rm --gpus all nvidia/cuda:12.1.1-base-ubuntu22.04 nvidia-smi
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml build
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+#
+# WARNING: Keep UVICORN_WORKERS=1. Extra workers duplicate model memory on the GPU.
+# CPU fallback: omit this file and set FORCE_CPU=true (slow; expect a warning in logs).
+
+services:
+  migrate:
+    build:
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu121
+
+  backend:
+    build:
+      args:
+        TORCH_INDEX_URL: https://download.pytorch.org/whl/cu121
+    environment:
+      FORCE_CPU: "false"
+      UVICORN_WORKERS: "1"
+      INFERENCE_CONCURRENCY: ${INFERENCE_CONCURRENCY:-1}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
