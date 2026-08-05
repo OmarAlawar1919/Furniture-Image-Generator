@@ -1,4 +1,4 @@
-# Furniture AI (Atelier)
+# Furniture AI (FIG)
 
 End-to-end multi-user AI furniture design assistant: **FastAPI** backend, **Streamlit** frontend (“Atelier”), **PostgreSQL**, JWT auth, persistent chat history, protected image storage, and optional **NVIDIA GPU** inference — packaged for local Docker Compose and AWS EC2 GPU deployment.
 
